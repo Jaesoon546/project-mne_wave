@@ -196,6 +196,7 @@ def print_pdf(page: Path, pdf: Path) -> bool:
         f"--print-to-pdf={pdf}",
         page.as_uri(),
     ]
+    command[1:1] = os.environ.get("REPORT_BROWSER_ARGS", "").split()
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         command.insert(1, "--no-sandbox")  # 리눅스 관리자 계정에서만 필요합니다.
     try:
