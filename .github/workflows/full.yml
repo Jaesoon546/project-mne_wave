@@ -15,6 +15,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements.txt
       - run: python run_all.py
+      - run: python study/run_study.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

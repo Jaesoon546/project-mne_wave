@@ -12,3 +12,4 @@ ignore = ["B905", "E731"]
 [tool.ruff.lint.per-file-ignores]
 "eeganalysis/re*.py" = ["E501"]                 # 보고서 문장, 참고문헌, CSS
 "notebooks/*.ipynb" = ["E402", "E501", "F401"]    # 모든 노트북이 같은 첫 셀을 씁니다.
+"study/*.ipynb" = ["E402", "E501", "F401", "I001", "B007", "B023"]
