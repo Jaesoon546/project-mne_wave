@@ -17,3 +17,10 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements.txt
       - run: python -m pytest tests
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t eeg-analysis .
+      - run: docker run --rm eeg-analysis python -m pytest tests
+      - run: docker run --rm eeg-analysis python run_all.py 05
