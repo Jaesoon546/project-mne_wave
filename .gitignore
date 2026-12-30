@@ -1,0 +1,19 @@
+# 가상환경과 캐시
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+
+# 자동으로 내려받는 큰 원본
+data/*.fif
+data/*.part
+data/원본/
+
+# 실행할 때마다 생기는 기록
+results/run.log
+results/실패_*
+
+# 비밀 값
+.env
