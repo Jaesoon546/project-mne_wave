@@ -30,7 +30,7 @@ jupyter notebook notebooks
 
 4. `00`번부터 차례로 엽니다. **01번이 저장한 ICA를 02·03·04·06번이 읽으므로** 순서를 지켜 주세요.
 
-한 번에 실행하려면 마지막 줄 대신 `python run_all.py`를 씁니다. 리눅스 서버에서 약 6분 걸렸습니다(`results/실행기록.csv`). 가장 오래 걸리는 것은 ICA를 여러 번 반복하는 01번입니다. 설치한 버전이 맞지 않으면 `requirements-lock.txt`(실행을 확인한 버전)로 설치합니다.
+한 번에 실행하려면 마지막 줄 대신 `python run_all.py`를 씁니다. 리눅스 서버에서 약 7분(`results/실행기록.csv`), 깃허브의 Windows 서버에서 약 12분 걸렸습니다. 가장 오래 걸리는 것은 ICA를 여러 번 반복하는 01번입니다. 설치한 버전이 맞지 않으면 `requirements-lock.txt`(실행을 확인한 버전)로 설치합니다.
 
 뇌파 FIF 파일(약 128MB)은 처음 한 번 자동으로 내려받습니다. 이미 있으면 `data/sample_audvis_meg.fif`로 넣거나 `set EEG_SAMPLE_FIF=파일경로`로 알려 줍니다. 05·07번과 테스트는 이 파일 없이도 실행됩니다.
 
@@ -71,7 +71,7 @@ PDF는 Windows에 들어 있는 Edge(또는 Chrome)로 만듭니다. 찾지 못�
 |---|---|
 | `eeganalysis/config.py` | **주요 설정값과 그 근거** |
 | `eeganalysis/` | `dataio` 자료 읽기, `signals` 전처리·PSD·유발 반응, `cleaning` 깜빡임 제거 비교, `stats` 검정·신뢰구간, `classify` 사람 단위 분류, `ssvep`, `anomaly`, `plots`, `report` 보고서 틀, `report_body` 보고서 본문 |
-| `tests/` | 정답을 아는 신호로 계산을 확인합니다. `python -m pytest tests` |
+| `tests/` | 정답을 아는 신호와 잘못된 입력으로 계산을 확인합니다(65개). `python -m pytest tests`. 깃허브에 올릴 때마다 Windows·리눅스·Docker에서 자동으로 돕니다 |
 | `results/` | CSV, 그림, 요약 보고서(PDF·HTML), 실행기록 |
 | `prepare_data.py` | 첨부 NPZ 두 개를 공개 원자료에서 다시 만드는 코드. 평소에는 실행하지 않아도 됩니다(실행하려면 `pip install wfdb`가 필요합니다) |
 
