@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from .config import BOOTSTRAP, PERMUTATIONS, SEED
+from .config import BLOCK_BOOTSTRAP, BOOTSTRAP, CHANNEL_FLIPS, EOG_SHIFTS, PERMUTATIONS, SEED
 
 
 def bootstrap_ci(values, statistic=np.mean, repeats: int = BOOTSTRAP, seed: int = SEED, level: float = 0.95):
@@ -64,7 +64,7 @@ def paired_table(differences: dict) -> pd.DataFrame:
     return table
 
 
-def shift_null(x, y, repeats: int = 1000, minimum: int = 1, seed: int = SEED) -> np.ndarray:
+def shift_null(x, y, repeats: int = EOG_SHIFTS, minimum: int = 1, seed: int = SEED) -> np.ndarray:
     """y를 시간축에서 둥글게 밀어 만든 |상관|의 우연 분포.
 
     두 신호가 저마다 가진 느린 흐름(자기상관)은 그대로 두고 시간 관계만 끊습니다. x는 (성분, 시간)입니다.
@@ -89,7 +89,7 @@ def robust_z(values) -> np.ndarray:
     return (v - middle) / spread
 
 
-def evoked_power_p(epochs: np.ndarray, span, repeats: int = 1000, seed: int = SEED) -> np.ndarray:
+def evoked_power_p(epochs: np.ndarray, span, repeats: int = CHANNEL_FLIPS, seed: int = SEED) -> np.ndarray:
     """채널마다 평균 반응 파워의 p값. 시행의 부호를 뒤집어 만든 '채널 최댓값' 분포와 비교해 다중 비교를 보정합니다."""
     rng = np.random.default_rng(seed)
     part = epochs[..., span]
@@ -109,7 +109,7 @@ def block_draws(n: int, repeats: int, block: int = 10, seed: int = SEED):
         yield np.concatenate([np.arange(s, s + block) for s in rng.choice(starts, int(np.ceil(n / block)))])[:n]
 
 
-def block_ci(metric, truth, *scores, repeats: int = 2000) -> np.ndarray:
+def block_ci(metric, truth, *scores, repeats: int = BLOCK_BOOTSTRAP) -> np.ndarray:
     """metric(정답, 점수...)의 95% 신뢰구간. 정답이 한 종류만 뽑힌 경우는 지표를 구할 수 없어 뺍니다."""
     draws = (d for d in block_draws(len(truth), repeats) if 0 < truth[d].sum() < len(d))
     return np.percentile([metric(truth[d], *(s[d] for s in scores)) for d in draws], [2.5, 97.5])

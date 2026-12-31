@@ -11,18 +11,36 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA, RESULTS = ROOT / "data", ROOT / "results"
 FIGURES = RESULTS / "figures"
 
-AUTHOR, REPORT_DAY = "박재순", "2026. 12. 30."  # 보고서에 적는 작성자와 날짜
+AUTHOR, REPORT_DAY = "박재순", "2026. 12. 31."  # 보고서에 적는 작성자와 날짜
 
-SEED = 20261231
-BOOTSTRAP = 5000  # 신뢰구간용 다시 뽑기 횟수
-PERMUTATIONS = 5000  # 순열 검정 횟수. p의 최솟값은 1/5001입니다.
+# ---- 난수 시드 ----
+SEED = 20261231  # 검정, 신뢰구간, Isolation Forest
+ICA_SEED = 0  # 결과에 쓰는 FastICA의 시작값
+ICA_SEEDS = range(1, 21)  # 안정성을 볼 때 바꿔 보는 FastICA의 시작값 20개 [3]
+FOREST_SEEDS = range(20)  # Isolation Forest의 시작값을 바꿔 볼 때
+
+# ---- 반복 횟수. 분석마다 계산량이 달라 횟수도 다릅니다. ----
+BOOTSTRAP = 5000  # 사람·8초 묶음을 다시 뽑는 신뢰구간 (기본)
+PERMUTATIONS = 5000  # 사람별 차이의 부호 뒤집기 (기본). p의 최솟값은 1/5001입니다.
+EOG_SHIFTS = 1000  # 01 성분과 EOG의 우연 상관
+HEART_SHIFTS = 200  # 01 심장 박동 평균의 우연 기준
+PEAK_BOOTSTRAP = 1000  # 02 봉우리와 배경 지수
+CHANNEL_FLIPS = 1000  # 03 채널별 유발 반응 (59개 채널의 최댓값 분포)
+CLUSTER_PERMUTATIONS = 2000  # 03·04 군집 순열 검정. p의 최솟값은 1/2000입니다.
+TRIAL_DRAWS = 200  # 03 시행 수마다 다시 뽑기
+SNR_BOOTSTRAP = 1000  # 03 전처리 비교
+LATENCY_BOOTSTRAP = 2000  # 03 잠복기
+SURROGATES = 500  # 04 대체 신호
+BAND_BOOTSTRAP = 1000  # 04·05 그림의 음영
+RISE_BOOTSTRAP = 2000  # 05 반응이 절반까지 커지는 시각
+BLOCK_BOOTSTRAP = 2000  # 06 10초 묶음
 ALPHA = 0.05
 
 # ---- 전처리와 ICA (비교 실험: 01) ----
 ICA_BAND = (1.0, 40.0)  # 1~2 Hz 고역 통과가 ICA 잡음 제거에 좋았다는 보고 [2]
 WIDE_BAND = (0.5, 100.0)  # 근육 신호는 20~80 Hz가 크므로 [9] PSD·이상 탐지에는 넓게 남깁니다.
 ERP_BAND = (0.5, 40.0)
-ICA_SEEDS = 20  # 시작값을 바꿔 안정성을 봅니다 [3]
+FIRST_CHANNELS = 20  # 과제 예시 코드의 [:20]. 위치가 아니라 번호 순서로 앞의 20개(EEG 001~020)입니다.
 EOG_LIMIT = 0.4  # 성분과 EOG의 절대상관
 HEART_LIMIT = 3.0  # 박동에 맞춘 평균 폭(성분의 표준편차 단위)
 

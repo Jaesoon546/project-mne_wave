@@ -33,6 +33,11 @@ def up(row) -> str:
     return f"{int(row['n'])}명 중 {round(row['0보다 큰 비율(%)'] * row['n'] / 100)}명"
 
 
+def shifts(windows: int) -> int:
+    """06번의 AUC 검정에서 정답을 밀어 볼 수 있는 가짓수(양 끝 5칸 제외)."""
+    return windows - 10
+
+
 def write(test_line: str) -> Report:
     r = Report(
         "EEG 데이터 분석 보고서", "EEG 데이터 분석     /     FastICA, PSD, SNR, 뇌파 상태, SSVEP, Isolation Forest", config.AUTHOR, config.REPORT_DAY
@@ -50,7 +55,7 @@ def write(test_line: str) -> Report:
 
 # ---------------------------------------------------------------- 표지 요약과 1장
 def overview(r: Report) -> None:
-    front = read("01_채널별_깜빡임", 0).iloc[:20].mean()
+    front = read("01_채널별_깜빡임", 0).iloc[: config.FIRST_CHANNELS].mean()
     peak, needed = read("02_봉우리").iloc[0], read("03_필요시행", 0).iloc[:, 2]
     main, ssvep = read("04_주가설").iloc[0], read("05_주검정", 0).iloc[0]
     causes = read("06_원인", 0)["구간 수"]
@@ -60,7 +65,7 @@ def overview(r: Report) -> None:
         "본 보고서는 뇌파(EEG, Electroencephalography, 두피에서 잰 뇌의 전기 신호)에서 눈 깜빡임을 분리하고, 주파수와 신호 품질, 상태, 시각 자극 반응, "
         "이상 구간을 차례로 분석한 결과를 정리한 것이다.",
         [
-            f"**FastICA:** 눈과 심장 성분을 제거하여 앞쪽 20개 채널의 깜빡임 폭을 {front['제거 전(μV)']:.0f}에서 {front['제거 후(μV)']:.0f} μV로 줄였다.",
+            f"**FastICA:** 눈과 심장 성분을 제거하여 EEG 001~020 채널의 깜빡임 폭을 {front['제거 전(μV)']:.0f}에서 {front['제거 후(μV)']:.0f} μV로 줄였다.",
             f"**PSD와 SNR:** 뒤쪽 채널에서 {peak.iloc[0]:.2f} Hz 봉우리를 확인하였다. 시각 반응은 약 {needed.min():.0f}~{needed.max():.0f}번 평균하면 잡음의 10배가 되었다.",
             f"**뇌파 상태:** 눈을 감으면 뒤통수의 알파파가 {10 ** main['평균 차이']:.1f}배가 되었고, {up(main)}에서 커졌다.",
             f"**SSVEP:** 깜빡이는 자극과 같은 주파수의 반응이 휴식의 {ssvep['배']:.1f}배였다. 어떤 자극을 보았는지는 {best:.0f}%를 맞혔다(우연 20%).",
@@ -92,6 +97,8 @@ def overview(r: Report) -> None:
     r.h2("1.2 자료와 공통 기준")
     quality, sessions = read("00_채널품질", 0), read("00_SSVEP_품질")
     bad = quality[quality["배포처 표시"].notna()]
+    chosen = read("01_채널선정", 0)
+    overlap = int((chosen["번호로 고른 20개"] & chosen["위치로 고른 앞 20개"]).sum())
     r.table(
         "분석 자료",
         ["자료", "규모", "사용한 장", "선정 이유"],
@@ -124,10 +131,43 @@ def overview(r: Report) -> None:
                 "휴식 구간",
                 f"SSVEP의 {int(sessions['본 실험 시행'].sum())}시행에서 휴식 구간이 앞 자극과 겹친 경우 {int(sessions['휴식이 앞 자극과 겹침'].sum())}회",
             ],
-            ["반복 횟수", f"신뢰구간 {config.BOOTSTRAP:,}회, 순열 검정 {N:,}회. p값의 최솟값은 1/{N + 1:,}이며 이때는 'p ≤'로 표시"],
-            ["재현성", f"난수 {config.SEED}로 고정. 노트북 8개를 순서대로 실행하는 run_all.py 제공"],
+            [
+                "채널 묶음",
+                f"EEG 001~020은 과제 예시 코드의 [:20]과 같이 저장된 번호 순서로 앞의 20개를 고른 것이며 위치로 고른 것이 아님. 좌표로 고른 가장 앞쪽 20개와는 {overlap}개가 겹침. 뒤쪽 8개는 좌표로 가장 뒤쪽을 고름",
+            ],
+            [
+                "난수 시드",
+                f"FastICA는 {config.ICA_SEED}(안정성 확인은 {config.ICA_SEEDS[0]}~{config.ICA_SEEDS[-1]}), 나머지 검정과 신뢰구간, Isolation Forest는 {config.SEED}(시드별 비교와 SSVEP 상승 시각의 신뢰구간은 0부터 차례로 사용)",
+            ],
+            ["재현성", "노트북 8개를 순서대로 실행하는 run_all.py 제공"],
         ],
         [1.5, 8],
+    )
+    windows = len(read("06_구간별결과"))
+    r.table(
+        "검정과 신뢰구간의 실제 반복 횟수",
+        ["장", "분석", "방법", "반복 횟수"],
+        [
+            ["2", "성분과 EOG의 우연 상관, 심장 박동의 우연 기준", "시간축에서 무작위로 밀기", f"{config.EOG_SHIFTS:,}회, {config.HEART_SHIFTS}회"],
+            ["3", "대역 파워의 변화", "8초 묶음 부트스트랩", f"{config.BOOTSTRAP:,}회"],
+            ["3", "봉우리가 다시 나타난 비율", "8초 묶음 부트스트랩", f"{config.PEAK_BOOTSTRAP:,}회"],
+            ["4", "채널별 유의성", "시행의 부호 뒤집기", f"{config.CHANNEL_FLIPS:,}회"],
+            ["4, 5", "좌우 뒤집힘, 알파 변화의 위치", "군집 순열 검정", f"{config.CLUSTER_PERMUTATIONS:,}회"],
+            ["4", "시행 수에 따른 SNR", "시행 무작위 추출", f"시행 수마다 {config.TRIAL_DRAWS}회"],
+            ["4", "전처리에 따른 SNR의 차이, 잠복기", "시행 부트스트랩", f"{config.SNR_BOOTSTRAP:,}회, {config.LATENCY_BOOTSTRAP:,}회"],
+            ["5, 6", "사람별 차이의 p값", "부호 뒤집기 순열 검정", f"{N:,}회"],
+            ["5, 6", "사람별 차이와 정확도의 신뢰구간", "사람 부트스트랩", f"{config.BOOTSTRAP:,}회"],
+            ["5", "sample 자료의 알파 변동", "대체 신호", f"{config.SURROGATES}개"],
+            ["7", "AUC의 p값", "정답을 시간축에서 밀기", f"가능한 {shifts(windows)}가지 모두"],
+            ["7", "AUC와 방법 간 차이의 신뢰구간", "10초 묶음 부트스트랩", f"{config.BLOCK_BOOTSTRAP:,}회"],
+        ],
+        [0.7, 3.8, 2.8, 2.2],
+        center=(0, 3),
+    )
+    r.note(
+        "부트스트랩(Bootstrap)은 자료를 다시 뽑아 계산을 되풀이하는 방법이다. 반복 횟수로 나올 수 있는 가장 작은 p값이 나오면 'p ≤'로 적었다. 그림의 음영은 1,000회로 구하였다.".replace(
+            "1,000", f"{config.BAND_BOOTSTRAP:,}"
+        )
     )
     r.h2("1.3 방법 선정과 대안 비교")
     r.table(
@@ -148,7 +188,7 @@ def overview(r: Report) -> None:
                 "구간 길이 3가지, 중앙값, 멀티테이퍼",
                 "표본 수 × log(구간 길이)",
             ],
-            ["4", "부호 교대 SNR", "반응이 없는 신호를 따로 재지 않아도 잡음을 추정할 수 있음", "전처리 6가지, 주파수 SNR", "시행 수 × 표본 수"],
+            ["4", "유발 반응 SNR", "반응이 없는 신호를 따로 재지 않아도 잡음을 추정할 수 있음", "전처리 6가지, 주파수 SNR", "시행 수 × 표본 수"],
             [
                 "5",
                 "같은 사람 안의 알파 비율",
@@ -173,9 +213,11 @@ def overview(r: Report) -> None:
 # ---------------------------------------------------------------- 2장
 def fastica(r: Report) -> None:
     parts, seeds, heart = read("01_성분표"), read("01_시작값_안정성"), read("01_심장")
-    halves, options, stable = read("01_방법비교"), read("01_설정비교", 0), read("01_성분_안정성")
+    halves, options, stable = read("01_방법비교"), read("01_설정비교", 0), read("01_성분_안정성", 0)
     eye, cardiac = parts[parts["판정"] == "눈 깜빡임"].iloc[0], parts[parts["판정"] == "심장 박동"]
-    front = read("01_채널별_깜빡임", 0).iloc[:20].mean()
+    front = read("01_채널별_깜빡임", 0).iloc[: config.FIRST_CHANNELS].mean()
+    chosen = read("01_채널선정", 0)
+    ahead = read("01_채널별_깜빡임", 0)[chosen["위치로 고른 앞 20개"]].mean()
     down3 = lambda v: np.floor(v * 1000) / 1000
     r.h1("2. FastICA를 이용한 채널 시각화")
     r.terms(
@@ -200,18 +242,20 @@ def fastica(r: Report) -> None:
     r.equation(r"X = A\,S, \qquad S = W\,X, \qquad X_{\mathrm{clean}} = A\,S_{0}")
     r.p(
         f"불량 채널을 뺀 59개 채널을 평균 재참조하고 1~40 Hz만 남겼다. 1~2 Hz 고역 통과 필터가 ICA의 잡음 제거에 좋았다는 비교 연구[2]를 따른 것이다. 평균 재참조로 차원이 하나 줄어 성분은 {len(parts)}개이다. "
-        "정규분포에서 먼 정도를 재는 함수는 여러 종류의 신호에 두루 쓰이는 logcosh[6]로 하였다."
+        "정규분포에서 먼 정도를 재는 함수는 여러 종류의 신호에 두루 쓰이는 logcosh[6]로 하였다. "
+        f"FastICA는 무작위 시작값에서 출발하므로 시드를 {config.ICA_SEED}으로 고정하였다."
     )
     r.h2("2.2 채널별 결과")
     r.p(
-        f"앞쪽 20개 채널의 평균 깜빡임 폭은 {front['제거 전(μV)']:.1f}에서 {front['제거 후(μV)']:.1f} μV로 줄었다. 깜빡임이 없는 구간의 파형은 대부분 유지되었다."
+        f"과제 예시와 같이 번호 순서로 앞의 20개 채널(EEG 001~020)을 표시하였다. 이 채널의 평균 깜빡임 폭은 {front['제거 전(μV)']:.1f}에서 {front['제거 후(μV)']:.1f} μV로 줄었다. "
+        f"머리 좌표로 고른 가장 앞쪽 20개 채널에서도 {ahead['제거 전(μV)']:.1f}에서 {ahead['제거 후(μV)']:.1f} μV로 줄어 결론은 같았다. 깜빡임이 없는 구간의 파형은 대부분 유지되었다."
     )
     r.p(
         f"눈 성분은 IC{int(eye['성분'])} 하나였다. EOG와의 절대상관이 {eye['EOG 절대상관']:.2f}이고 그다음 성분은 {parts['EOG 절대상관'].nlargest(2).iloc[1]:.2f}이므로, 기준값을 조금 바꾸어도 같은 성분이 선택된다. "
         f"자기 센서로 추정한 심장 박동 시점에 맞추어 평균하였을 때 심장 성분 {len(cardiac)}개(IC{', IC'.join(str(int(v)) for v in cardiac['성분'])})도 확인되었다. 이를 제거하지 않으면 {heart.iloc[0, 3]} 채널에 박동마다 "
-        f"{heart.iloc[0, 2]:.0f} μV가 남는다. 4장에서 다룰 시각 반응의 크기가 수 μV이므로 함께 제거하였다."
+        f"{heart.iloc[0, 2]:.0f} μV가 남고, IC{int(cardiac['성분'].iloc[0])}만 제거하여도 최대 {heart.iloc[2, 2]:.0f} μV로 줄어든다. IC{int(cardiac['성분'].iloc[-1])}까지 제거하면 채널 평균이 {heart.iloc[2, 1]:.1f}에서 {heart.iloc[1, 1]:.1f} μV로 조금 더 줄어든다. 4장에서 다룰 시각 반응의 크기가 수 μV이므로 함께 제거하였다."
     )
-    r.figure("앞쪽 20개 채널의 제거 전과 후 (주황 띠는 깜빡임)", "01_채널_전후", 92)
+    r.figure("EEG 001~020 채널의 제거 전과 후 (주황 띠는 깜빡임)", "01_채널_전후", 92)
     r.figure("눈(주황)과 심장(보라) 성분의 두피 분포, 파형, 주파수 (파랑은 비교용 성분)", "01_성분", 86)
     r.figure("깜빡임에 맞추어 평균한 59개 채널의 파형과 두피 분포", "01_깜빡임_전후")
     r.h2("2.3 신뢰성 확인")
@@ -230,9 +274,18 @@ def fastica(r: Report) -> None:
         f"ICA와 EOG 회귀의 깜빡임 감소는 비슷하였다. ICA는 뒤통수 알파의 변화가 {number(ica.iloc[4], 1)}%로 회귀({number(reg.iloc[4], 1)}%)보다 작았고, 깜빡임 없는 구간의 변화는 {ica.iloc[3]:.1f}%로 회귀({reg.iloc[3]:.1f}%)보다 컸다. "
         "EOG 전극이 없어도 쓸 수 있고 심장 성분까지 분리할 수 있어 ICA를 선택하였다."
     )
+    steady = (
+        ", ".join(
+            f"IC{int(k)}이 최소 {down3(stable.loc[k, '안정성(최솟값)']):.3f}(중앙값 {down3(stable.loc[k, '안정성(중앙값)']):.3f})"
+            for k in cardiac["성분"]
+        )
+        + " 일치하였다"
+    )
+    strong, weak = (f"IC{int(cardiac['성분'].iloc[k])}" for k in (0, -1))
     r.bullets(
         [
-            f"시작값을 {len(seeds)}번 바꾸어도[3] 눈 성분의 두피 분포는 {down3(seeds['눈 성분 지도 일치'].min()):.3f} 이상, 심장 성분은 {down3(seeds['심장 성분 지도 일치'].min()):.3f} 이상 일치하였다(1이면 같음).",
+            f"시드를 {config.ICA_SEEDS[0]}~{config.ICA_SEEDS[-1]}로 바꾸어 {len(seeds)}번 다시 학습하여도[3] 눈 성분 IC{int(eye['성분'])}의 두피 분포는 {down3(seeds['눈 성분 지도 일치'].min()):.3f} 이상 일치하였다(1이면 같음).",
+            f"심장 성분은 {steady}. {weak}도 매번 다시 나타났으나 시작값의 영향을 더 받았고, 박동에 맞춘 평균 폭도 {cardiac['박동 평균 폭(SD)'].iloc[-1]:.2f} SD로 기준인 {config.HEART_LIMIT:.0f} SD를 조금 넘었다. 따라서 심장 성분이라는 근거는 {strong}보다 약하다.",
             f"필터와 함수, 알고리즘을 바꾼 {len(options)}가지 설정에서 깜빡임 폭은 {options['깜빡임 폭 감소(%)'].min():.0f}~{options['깜빡임 폭 감소(%)'].max():.0f}% 줄었다.",
             f"전체 {len(stable)}개 성분 가운데 시작값을 바꾸어도 안정적인 성분(일치 0.9 초과)은 {(stable['안정성(중앙값)'] > 0.9).sum()}개였다. 나머지 성분은 개별적으로 해석하지 않았다.",
         ]
@@ -242,7 +295,7 @@ def fastica(r: Report) -> None:
 # ---------------------------------------------------------------- 3장
 def spectrum(r: Report) -> None:
     bands, methods, peaks, evoked = read("02_대역파워"), read("02_방법비교"), read("02_봉우리"), read("02_자극영향")
-    delta = bands[(bands["영역"] == "앞 20개") & (bands["대역"] == "델타")].iloc[0]
+    delta = bands[(bands["영역"] == "EEG 001~020") & (bands["대역"] == "델타")].iloc[0]
     r.h1("3. PSD (파워 스펙트럼 밀도)")
     r.terms(
         [
@@ -272,7 +325,7 @@ def spectrum(r: Report) -> None:
     )
     r.h2("3.2 채널과 대역별 결과")
     r.p(
-        f"앞쪽 채널의 델타 파워는 눈과 심장 성분을 제거하자 {-delta['변화(%)']:.0f}% 줄었다. 제거하지 않았다면 눈 깜빡임을 느린 뇌파로 잘못 해석하였을 것이다. 뒤쪽 감마는 비율로는 커졌으나 값이 1 μV²보다 작아 해석하지 않았다."
+        f"EEG 001~020의 델타 파워는 눈과 심장 성분을 제거하자 {-delta['변화(%)']:.0f}% 줄었다. 제거하지 않았다면 눈 깜빡임을 느린 뇌파로 잘못 해석하였을 것이다. 뒤쪽 감마는 비율로는 커졌으나 값이 1 μV²보다 작아 해석하지 않았다."
     )
     r.figure("채널별 PSD와 영역 평균", "02_채널별PSD")
     r.table(
@@ -319,7 +372,11 @@ def signal_to_noise(r: Report) -> None:
     r.h1("4. SNR (신호 대 잡음비)")
     r.terms(
         [
-            ["SNR", "Signal-to-Noise Ratio, 신호 대 잡음비", "신호의 파워를 잡음의 파워로 나눈 값. 1배(0 dB)이면 신호가 잡음과 구별되지 않는다"],
+            [
+                "SNR",
+                "Signal-to-Noise Ratio, 신호 대 잡음비",
+                "신호의 파워를 잡음의 파워로 나눈 값. 이 장에서는 시행 평균의 SNR을 뜻한다. 1배(0 dB)이면 신호가 잡음과 구별되지 않는다",
+            ],
             ["시행", "Trial", "자극을 한 번 보여 주고 기록한 구간. 여러 시행을 평균하면 매번 다른 잡음이 줄어든다"],
             ["VEP", "Visual Evoked Potential, 시각 유발 전위", "그림을 본 뒤 뒤통수에서 나타나는 전압 변화"],
             ["잠복기", "Latency", "자극이 나온 뒤 반응의 봉우리가 나타날 때까지의 시간"],
@@ -343,9 +400,14 @@ def signal_to_noise(r: Report) -> None:
     r.equation(
         r"\mathrm{SNR} = \dfrac{\mathrm{mean}_t\,[\,a(t)^2\,]}{\mathrm{mean}_t\,[\,b(t)^2\,]}, \qquad a(t) = \dfrac{1}{N}\sum_{k=1}^{N} x_k(t), \qquad b(t) = \dfrac{1}{N}\sum_{k=1}^{N}(-1)^k\,x_k(t)"
     )
+    r.p(
+        "잡음은 두 가지 방식으로 계산하였다. 자극별 SNR(4.2)과 시행 수에 따른 SNR(4.3)에는 식 (3)의 부호 교대 방식을 사용하였다. 이 방식은 시행의 순서에 따라 값이 조금 달라진다. "
+        "따라서 전처리끼리의 작은 차이를 비교할 때(4.3의 전처리 표)는 순서의 영향이 없는 식 (4)의 시행 간 분산 방식을 사용하였다. s²(t)는 시각 t에서 시행 사이의 분산이다. 두 방식은 같은 잡음을 추정하지만 값이 똑같지는 않으므로 서로 비교하지 않았다."
+    )
+    r.equation(r"\mathrm{SNR}_{\mathrm{var}} = \dfrac{\mathrm{mean}_t\,[\,a(t)^2\,]}{\mathrm{mean}_t\,[\,s^2(t)\,]\,/\,N}")
     r.h2("4.2 자극별 SNR과 시각 반응 확인")
     r.table(
-        "자극별 SNR",
+        "자극별 SNR (부호 교대 방식)",
         ["자극", "시행 수", "뒤쪽 8개 채널 중앙값(dB)", "뒤쪽의 유의한 채널", "가장 큰 채널", "최댓값(dB)"],
         cells(conditions, dict(zip([conditions.columns[i] for i in (0, 1, 2, 3, 5, 6)], [None, 0, 1, 0, None, 1]))),
         center=(1, 2, 3, 4, 5),
@@ -356,7 +418,7 @@ def signal_to_noise(r: Report) -> None:
     )
     r.figure("오른쪽에서 왼쪽 뒤통수를 뺀 신호 (회색은 유의한 구간)", "03_좌우뒤집힘", 96)
     r.p(
-        f"그림 자극에서는 두 위치의 차이가 최대 {seen['가장 큰 차이(μV)'].abs().max():.1f} μV이고 유의한 구간이 {len(seen)}곳이었다({p_text(seen['군집 p'].min(), 1999)}). 소리 자극에서는 {len(heard)}곳, 최대 {heard['가장 큰 차이(μV)'].abs().max():.1f} μV로 작았다. 따라서 뒤통수의 반응에는 시각 반응이 포함되어 있다고 판단하였다."
+        f"그림 자극에서는 두 위치의 차이가 최대 {seen['가장 큰 차이(μV)'].abs().max():.1f} μV이고 유의한 구간이 {len(seen)}곳이었다({p_text(seen['군집 p'].min(), config.CLUSTER_PERMUTATIONS - 1)}). 소리 자극에서는 {len(heard)}곳, 최대 {heard['가장 큰 차이(μV)'].abs().max():.1f} μV로 작았다. 따라서 뒤통수의 반응에는 시각 반응이 포함되어 있다고 판단하였다."
     )
     r.table(
         "뒤통수 첫 봉우리의 잠복기와 크기",
@@ -375,17 +437,17 @@ def signal_to_noise(r: Report) -> None:
         center=(1, 2, 3, 4, 5),
     )
     r.note(
-        "잠복기는 시행의 절반에서 정하고 크기는 나머지 절반에서 재었다. 같은 자료에서 가장 큰 곳을 골라 재면 크기가 부풀려지기 때문이다. 반대쪽은 자극이 나온 시야의 반대쪽 뒤통수를 뜻한다."
+        f"잠복기는 전체 시행을 평균한 파형에서 50~150 ms의 가장 큰 봉우리로 정하였고, 신뢰구간은 시행을 {config.LATENCY_BOOTSTRAP:,}번 다시 뽑아 구하였다. 크기와 SME는 잠복기와 따로 추정하였다. 시행을 절반으로 나누어 한쪽에서 정한 봉우리 시각의 앞뒤 10 ms 평균을 나머지 절반에서 재고, 바꾸어 한 번 더 하였다. 같은 자료에서 가장 큰 곳을 골라 재면 크기가 부풀려지기 때문이다. 반대쪽은 자극이 나온 시야의 반대쪽 뒤통수를 뜻한다."
     )
     r.h2("4.3 필요한 시행 수와 전처리의 영향")
-    r.figure("평균한 시행 수와 SNR (점은 실제 값, 점선은 이론)", "03_시행수", 84)
+    r.figure("평균한 시행 수와 SNR (부호 교대 방식, 점은 실제 값, 점선은 이론)", "03_시행수", 84)
     r.p(
         f"SNR은 시행 수에 비례하여 커졌다. 잡음이 1/N로 준다는 이론과 잘 맞았으며(결정계수 R² {needed.iloc[:, 1].min():.2f} 이상, 1이면 완전히 일치), SNR 10 dB에는 약 {needed.iloc[:, 2].min():.0f}~{needed.iloc[:, 2].max():.0f}시행이 필요하였다."
     )
     kinds = processing["전처리"].drop_duplicates()
     side = {k: g.set_index("전처리") for k, g in processing.groupby("자극", sort=False)}
     r.table(
-        "전처리에 따른 SNR의 차이 (기본 대비 dB, 괄호는 95% 신뢰구간)",
+        "전처리에 따른 SNR의 차이 (시행 간 분산 방식, 기본 대비 dB, 괄호는 95% 신뢰구간)",
         ["전처리", *side],
         [
             [
@@ -428,7 +490,7 @@ def brain_state(r: Report) -> None:
     r.h2("5.1 방법과 설정")
     r.p(
         "상태를 분석하려면 실제 상태가 무엇이었는지 알 수 있어야 한다. sample 자료에는 상태의 기록이 없으므로, 눈을 뜨고 쉰 1분과 눈을 감고 쉰 1분이 표시된 109명의 자료[16]를 사용하였다. "
-        "결과를 보기 전에 주 가설을 '눈을 감으면 뒤통수의 알파 파워가 커진다'로 정하였다. 사람마다 전압의 크기가 다르므로 식 (4)와 같이 같은 사람 안의 비율을 비교하였다."
+        "결과를 보기 전에 주 가설을 '눈을 감으면 뒤통수의 알파 파워가 커진다'로 정하였다. 사람마다 전압의 크기가 다르므로 식 (5)와 같이 같은 사람 안의 비율을 비교하였다."
     )
     r.equation(r"d_i = \log_{10}P_{\alpha,i}^{\mathrm{closed}} - \log_{10}P_{\alpha,i}^{\mathrm{open}}")
     r.h2("5.2 눈 뜸과 눈 감음의 차이")
@@ -476,7 +538,7 @@ def brain_state(r: Report) -> None:
         f"계산 방법을 바꾸어도 증가는 {robust['배'].min():.1f}~{robust['배'].max():.1f}배로 유지되었다. 다만 모든 사람이 눈 뜸을 먼저 하였으므로 시간이 지나며 졸려진 영향은 분리할 수 없다."
     )
     r.p(
-        f"sample 자료에서는 알파가 시간에 따라 변하는지를 대체 신호 500개와 비교하였다. 실제 변동은 {drift.iloc[0, 0]:.2f}로 대체 신호의 중앙값 {drift.iloc[0, 1]:.2f}보다 컸다({p_text(drift.iloc[0, 2], 500)}). 알파의 세기가 변하였다는 뜻이지만, 상태의 기록이 없으므로 집중이나 졸림과 같은 이름은 붙이지 않았다."
+        f"sample 자료에서는 알파가 시간에 따라 변하는지를 대체 신호 {config.SURROGATES}개와 비교하였다. 실제 변동은 {drift.iloc[0, 0]:.2f}로 대체 신호의 중앙값 {drift.iloc[0, 1]:.2f}보다 컸다({p_text(drift.iloc[0, 2], config.SURROGATES)}). 알파의 세기가 변하였다는 뜻이지만, 상태의 기록이 없으므로 집중이나 졸림과 같은 이름은 붙이지 않았다."
     )
 
 
@@ -509,7 +571,7 @@ def flicker(r: Report) -> None:
     )
     r.h2("6.1 방법과 설정")
     r.p(
-        "식 (5)와 같이 자극 주파수 f의 파워 P를 이웃 주파수의 평균 파워 Q로 나누어 SNR을 구하였다. SSVEP는 좁은 주파수에 모이고 잡음은 넓게 퍼지기 때문이다. T는 구간의 길이인 4초이고, 이웃은 ±0.5, ±0.75, ±1 Hz이다."
+        "식 (6)과 같이 자극 주파수 f의 파워 P를 이웃 주파수의 평균 파워 Q로 나누어 SNR을 구하였다. SSVEP는 좁은 주파수에 모이고 잡음은 넓게 퍼지기 때문이다. T는 구간의 길이인 4초이고, 이웃은 ±0.5, ±0.75, ±1 Hz이다."
     )
     r.equation(
         r"\mathrm{SNR}(f) = \dfrac{P(f)}{Q(f)}, \qquad Q(f) = \dfrac{1}{6}\sum_{k=2}^{4}\left[P\left(f-\dfrac{k}{T}\right)+P\left(f+\dfrac{k}{T}\right)\right]"
@@ -596,7 +658,7 @@ def anomaly(r: Report) -> None:
     r.h2("7.1 방법과 설정")
     r.p(
         f"깜빡임을 제거하지 않은 신호를 1초 구간 {windows}개로 나누었다. 구간마다 전압 폭의 평균과 최댓값, 표준편차, 첨도, 느린 파워(1~4 Hz), 빠른 파워(30~58 Hz)의 6개 특징을 구하였다. "
-        "이상 점수 s는 식 (6)과 같다. h(x)는 구간 x가 혼자 남을 때까지 나눈 횟수, c(n)은 그 횟수의 평균적인 값이다. 1에 가까울수록 이상하다."
+        "이상 점수 s는 식 (7)과 같다. h(x)는 구간 x가 혼자 남을 때까지 나눈 횟수, c(n)은 그 횟수의 평균적인 값이다. 1에 가까울수록 이상하다."
     )
     r.equation(r"s(x) = 2^{-E[h(x)]\,/\,c(n)}")
     r.p(
@@ -605,7 +667,7 @@ def anomaly(r: Report) -> None:
     r.h2("7.2 탐지 결과")
     r.p(
         f"이상 구간은 {causes.sum()}개이며, 원인은 {', '.join(f'{k} {v}개' for k, v in causes.items())}로 나뉘었다. 근육 전극이 없으므로 근육은 의심으로만 표시하였다. "
-        f"깜빡임을 정답으로 한 AUC는 {auc['값']:.2f}(95% 신뢰구간 {auc['95% 하한']:.2f}~{auc['95% 상한']:.2f})로 우연보다 높았다({p_text(auc['p'])})."
+        f"깜빡임을 정답으로 한 AUC는 {auc['값']:.2f}(95% 신뢰구간 {auc['95% 하한']:.2f}~{auc['95% 상한']:.2f})로 우연보다 높았다({p_text(auc['p'], shifts(windows))})."
     )
     r.figure("이상 구간과 이상 점수 (색은 사후에 확인한 원인)", "06_이상구간")
     r.h2("7.3 다른 방법과의 비교")
@@ -646,7 +708,7 @@ def anomaly(r: Report) -> None:
     )
     r.h2("7.5 분석에 주는 영향과 설정의 영향")
     r.p(
-        f"앞쪽 채널의 델타 파워는 {usage.iloc[0, 0]:.1f} μV²에서, 이상 구간을 제외하면 {usage.iloc[1, 0]:.1f} μV², ICA로 제거하면 {usage.iloc[2, 0]:.1f} μV²가 되었다. 깜빡임은 자료를 버리지 않는 ICA로 제거하고, 이상 구간 탐지는 ICA가 다루지 못하는 잡음을 확인하는 데 쓰는 것이 알맞다."
+        f"EEG 001~020의 델타 파워는 {usage.iloc[0, 0]:.1f} μV²에서, 이상 구간을 제외하면 {usage.iloc[1, 0]:.1f} μV², ICA로 제거하면 {usage.iloc[2, 0]:.1f} μV²가 되었다. 깜빡임은 자료를 버리지 않는 ICA로 제거하고, 이상 구간 탐지는 ICA가 다루지 못하는 잡음을 확인하는 데 쓰는 것이 알맞다."
     )
     r.p(
         f"구간 길이, 채널, 나무 수, 특징을 바꾼 {len(options)}가지 설정에서 AUC는 {options['AUC'].min():.2f}~{options['AUC'].max():.2f}였다. 이상 구간의 비율을 {rates.iloc[0, 0]:.0f}%에서 {rates.iloc[-1, 0]:.0f}%로 높이면 재현율은 {rates.iloc[0]['재현율(%)']:.0f}%에서 "
@@ -660,7 +722,7 @@ def conclusion(r: Report, test_line: str) -> None:
     r.h2("8.1 결론")
     r.bullets(
         [
-            "**전처리:** 앞쪽 채널 델타 파워의 대부분은 눈 깜빡임이었다. 심장 신호도 일부 채널에서 시각 반응보다 크게 남아 있었다. 주파수와 반응을 해석하기 전에 두 성분을 먼저 분리해야 한다.",
+            "**전처리:** EEG 001~020 채널 델타 파워의 대부분은 눈 깜빡임이었다. 심장 신호도 일부 채널에서 시각 반응보다 크게 남아 있었다. 주파수와 반응을 해석하기 전에 두 성분을 먼저 분리해야 한다.",
             "**비교의 필요성:** 소리 자극과 비교하지 않았다면 높은 SNR을 시각 반응의 증거로, 단순한 방법과 비교하지 않았다면 Isolation Forest를 가장 좋은 방법으로 잘못 판단하였을 것이다.",
             "**상태와 자극:** 눈 뜸과 눈 감음, 깜빡이는 자극의 주파수는 뇌파에서 구별되었다. 두 결과 모두 계산 방법을 바꾸어도 유지되었다.",
         ]
