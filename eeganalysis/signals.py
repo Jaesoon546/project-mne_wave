@@ -48,7 +48,7 @@ def blink_samples(raw) -> np.ndarray:
 
 
 # ---------- ICA ----------
-def fit_ica(filtered_raw, seed: int = 0, method: str = "fastica", fun: str = "logcosh", decim: int = 3):
+def fit_ica(filtered_raw, seed: int = config.ICA_SEED, method: str = "fastica", fun: str = "logcosh", decim: int = 3):
     """평균 재참조로 줄어든 랭크에 맞춰 성분 수를 정한 ICA."""
     rank = mne.compute_rank(filtered_raw, rank="info", verbose=False)["eeg"]
     rank = min(rank, len(mne.pick_types(filtered_raw.info, eeg=True)) - 1)  # 평균 재참조가 차원 하나를 없앱니다.
